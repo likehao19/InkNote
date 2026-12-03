@@ -1145,6 +1145,9 @@ html[data-theme="dark"] .file-tree .tree-filter-highlight {
 .document-tab-list { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
 .document-tab { display: flex; align-items: center; min-width: 110px; max-width: 230px; border-right: 1px solid var(--border); border-bottom: 2px solid transparent; color: var(--fg-muted); }
 .document-tab.is-active { color: var(--fg); background: var(--bg-editor); border-bottom-color: var(--accent); }
+.document-tab[data-drop-edge="left"] { box-shadow: inset 2px 0 var(--accent); }
+.document-tab[data-drop-edge="right"] { box-shadow: inset -2px 0 var(--accent); }
+.document-tab > [role="tab"] { touch-action: pan-y; }
 .document-tab > [role="tab"] { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; height: 100%; padding: 0 10px 0 14px; border: 0; background: transparent; color: inherit; font-size: 12px; cursor: pointer; }
 .document-tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .document-tab-error { color: #d13438; font-size: 10px; }

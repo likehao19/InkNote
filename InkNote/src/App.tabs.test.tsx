@@ -828,6 +828,47 @@ describe("multi-document workflows", () => {
     expect(useTabsStore.getState().getActive()?.path).toBe("/notes/B.md");
   });
 
+  it("drags a background draft to either end and restores the new order and active document", async () => {
+    await openFile("/notes/A.md");
+    await openFile("/notes/B.md");
+    await act(async () => { useTabsStore.getState().newTab("unsaved draft"); });
+    await clickButton("A.md");
+    const list = document.querySelector<HTMLElement>('.document-tab-list')!;
+    const draft = list.querySelectorAll<HTMLButtonElement>('[role="tab"]')[2];
+    vi.spyOn(list, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 300, 38));
+    for (const element of list.children) {
+      vi.spyOn(element, "getBoundingClientRect").mockImplementation(() =>
+        new DOMRect([...list.children].indexOf(element) * 100, 0, 100, 38));
+    }
+    // happy-dom doesn't capture pointers. Deliver the events to the captured button.
+    Object.defineProperty(draft, "setPointerCapture", { value: vi.fn() });
+    function pointer(type: string, x: number, y = 16) {
+      draft.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, isPrimary: true, clientX: x, clientY: y }));
+    }
+    async function gesture(from: number, to: number, y = 16) {
+      await act(async () => {
+        pointer("pointerdown", from);
+        pointer("pointermove", to, y);
+        pointer("pointerup", to, y);
+        draft.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      });
+    }
+    const order = () => [...list.querySelectorAll(".document-tab-name")].map((tab) => tab.textContent);
+    await gesture(250, 10, 70);
+    expect(order()).toEqual(["A.md", "B.md", "未命名"]);
+    await gesture(250, 10);
+    expect(order()).toEqual(["未命名", "A.md", "B.md"]);
+    await gesture(10, 295);
+    expect(order()).toEqual(["A.md", "B.md", "未命名"]);
+    await gesture(250, 10);
+    expect(useTabsStore.getState().getActive()?.path).toBe("/notes/A.md");
+    session = captureSession();
+    await restart();
+    await waitForPath("/notes/A.md");
+    expect(useTabsStore.getState().tabs.map((tab) => tab.path)).toEqual([null, "/notes/A.md", "/notes/B.md"]);
+    expect(useTabsStore.getState().tabs[0]).toMatchObject({ content: "unsaved draft", dirty: true });
+  });
+
   it("disables copying the path of an unsaved document", async () => {
     await menu("new");
     const tab = document.querySelector('[role="tab"]')!;

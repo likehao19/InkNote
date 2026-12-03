@@ -45,6 +45,7 @@ interface DocState {
   openTab: (path: string, content: string, encoding?: TextEncoding, fileIdentity?: string, activate?: boolean) => string;
   closeTab: (id: string) => void;
   activateTab: (id: string) => void;
+  moveTabBefore: (id: string, beforeId: string | null) => void;
   setExternalStatus: (id: string, status: TabDoc["externalStatus"]) => void;
   setDocumentOptions: (id: string, options: Partial<DocumentOptions>) => void;
   restoreTab: (snap: {
@@ -151,6 +152,16 @@ export const useTabsStore = create<DocState>((set, get) => ({
   activateTab: (id) => {
     if (get().tabs.some((tab) => tab.id === id)) set({ activeId: id });
   },
+
+  moveTabBefore: (id, beforeId) => set((state) => {
+    const from = state.tabs.findIndex((tab) => tab.id === id);
+    const slot = beforeId === null ? state.tabs.length : state.tabs.findIndex((tab) => tab.id === beforeId);
+    if (from < 0 || slot < 0 || slot === from || slot === from + 1) return state;
+    const tabs = [...state.tabs];
+    const [tab] = tabs.splice(from, 1);
+    tabs.splice(slot > from ? slot - 1 : slot, 0, tab);
+    return { tabs };
+  }),
 
   setExternalStatus: (id, externalStatus) => set((state) => ({
     tabs: state.tabs.map((tab) => tab.id === id && tab.externalStatus !== externalStatus ? { ...tab, externalStatus } : tab),

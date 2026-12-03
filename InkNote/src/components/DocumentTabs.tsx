@@ -6,29 +6,66 @@ import { basename } from "../lib/paths";
 import { t, type Locale } from "../lib/i18n";
 import ContextMenu from "./ContextMenu";
 
-export default function DocumentTabs({ tabs, activeId, locale, onSelect, onClose, onCloseMany, onNew, onCopyPath }: {
+function insertionSlot(list: HTMLElement, x: number, y: number) {
+  const bounds = list.getBoundingClientRect();
+  if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) return -1;
+  for (let i = 0; i < list.children.length; i++) {
+    const rect = list.children[i].getBoundingClientRect();
+    if (x < rect.left + rect.width / 2) return i;
+  }
+  return list.children.length;
+}
+
+export default function DocumentTabs({ tabs, activeId, locale, onSelect, onMove, onClose, onCloseMany, onNew, onCopyPath }: {
   tabs: TabDoc[];
   activeId: string;
   locale: Locale;
   onSelect: (id: string) => void;
+  onMove: (id: string, beforeId: string | null) => void;
   onClose: (id: string) => void;
   onCloseMany: (ids: string[]) => void;
   onNew: () => void;
   onCopyPath: (path: string) => void;
 }) {
   const strip = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ pointerId: number; startX: number; startY: number; x: number; y: number } | null>(null);
+  const dragged = useRef(false);
+  const [slot, setSlot] = useState(-1);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const menuIndex = menu ? tabs.findIndex((tab) => tab.id === menu.id) : -1;
   const closeMenu = () => setMenu(null);
-  const tabOrder = tabs.map((tab) => tab.id).join(",");
   useEffect(() => {
     strip.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  }, [activeId, tabOrder]);
+  }, [activeId, tabs.length]);
+
+  const overStrip = slot >= 0;
+  useEffect(() => {
+    const list = strip.current;
+    if (!overStrip || !list || list.scrollWidth <= list.clientWidth) return;
+    const timer = window.setInterval(() => {
+      const pointer = drag.current;
+      if (!pointer) return;
+      const { left, right } = list.getBoundingClientRect();
+      const step = pointer.x < left + 24 ? -12 : pointer.x > right - 24 ? 12 : 0;
+      if (step) {
+        list.scrollLeft += step;
+        setSlot(insertionSlot(list, pointer.x, pointer.y));
+      }
+    }, 32);
+    return () => window.clearInterval(timer);
+  }, [overStrip]);
+
+  function endDrag(pointerId: number) {
+    if (drag.current?.pointerId !== pointerId) return;
+    drag.current = null;
+    setSlot(-1);
+  }
   return <div className="document-tabs">
     <div ref={strip} role="tablist" aria-label={t(locale, "tabs.documents")} className="document-tab-list" onScroll={closeMenu}>
       {tabs.map((tab, index) => {
         const name = tab.path ? basename(tab.path) : t(locale, "title.untitled");
         return <div key={tab.id} className={`document-tab${tab.id === activeId ? " is-active" : ""}`}
+          data-drop-edge={slot === index ? "left" : slot === tabs.length && index === slot - 1 ? "right" : undefined}
           onContextMenu={(event) => {
             event.preventDefault();
             event.stopPropagation();
@@ -37,7 +74,35 @@ export default function DocumentTabs({ tabs, activeId, locale, onSelect, onClose
           }}>
           <button type="button" role="tab" id={`tab-${tab.id}`} aria-controls={`panel-${tab.id}`}
             aria-selected={tab.id === activeId} tabIndex={tab.id === activeId ? 0 : -1}
-            title={tab.path ?? name} onClick={() => onSelect(tab.id)}
+            title={tab.path ?? name}
+            onPointerDown={(event) => {
+              if (event.button !== 0 || !event.isPrimary) return;
+              dragged.current = false;
+              if (tabs.length < 2) return;
+              const { pointerId, clientX: x, clientY: y } = event;
+              drag.current = { pointerId, startX: x, startY: y, x, y };
+              event.currentTarget.setPointerCapture(pointerId);
+            }}
+            onPointerMove={(event) => {
+              const pointer = drag.current;
+              if (!pointer || pointer.pointerId !== event.pointerId || !strip.current) return;
+              pointer.x = event.clientX;
+              pointer.y = event.clientY;
+              if (!dragged.current && Math.hypot(pointer.x - pointer.startX, pointer.y - pointer.startY) < 5) return;
+              dragged.current = true;
+              setSlot(insertionSlot(strip.current, pointer.x, pointer.y));
+            }}
+            onPointerUp={(event) => {
+              if (drag.current?.pointerId !== event.pointerId) return;
+              if (dragged.current && strip.current) {
+                const index = insertionSlot(strip.current, event.clientX, event.clientY);
+                if (index >= 0) onMove(tab.id, tabs[index]?.id ?? null);
+              }
+              endDrag(event.pointerId);
+            }}
+            onPointerCancel={(event) => endDrag(event.pointerId)}
+            onLostPointerCapture={(event) => endDrag(event.pointerId)}
+            onClick={(event) => { if (!dragged.current || event.detail === 0) onSelect(tab.id); }}
             onKeyDown={(event) => {
               let next: number;
               if (event.key === "ArrowRight") next = (index + 1) % tabs.length;

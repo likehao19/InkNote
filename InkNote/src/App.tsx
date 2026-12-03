@@ -228,6 +228,7 @@ export default function App() {
     newTab,
     closeTab,
     activateTab,
+    moveTabBefore,
     setDocumentOptions,
     restoreTab,
     updateContent,
@@ -2145,6 +2146,7 @@ export default function App() {
         )}
         <main className={`main${showDocumentAccessControl ? " has-document-access-control" : ""}`}>
           {!focusMode && <DocumentTabs tabs={tabs} activeId={activeTabId} locale={locale}
+            onMove={moveTabBefore}
             onCopyPath={(path) => void handleCopyPath(path)}
             onSelect={(id) => {
               fileLoadRequestRef.current++;
