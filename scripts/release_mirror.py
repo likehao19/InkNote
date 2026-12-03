@@ -2,6 +2,7 @@
 """Publish a complete signed GitHub release through the InkNote download mirror."""
 import argparse
 import contextlib
+import filecmp
 import hashlib
 import json
 import os
@@ -27,7 +28,11 @@ PACKAGES = set(UPDATERS.values()) | {
     "InkNote-Linux-arm64.deb", "InkNote-Linux-arm64.rpm",
     "InkNote-Linux-x86_64.deb", "InkNote-Linux-x86_64.rpm",
 }
-SIGNED = set(UPDATERS.values()) | {name for name in PACKAGES if name.endswith((".deb", ".rpm"))}
+EXTRA_PACKAGES = {"InkNote-Windows-x64-Portable.zip", "InkNote-Windows-x64.msi",
+                  "InkNote-macOS-universal.dmg", "InkNote-macOS-universal.app.tar.gz"}
+EXTRA_SIGNATURES = {"InkNote-Windows-x64.msi.sig", "InkNote-macOS-universal.app.tar.gz.sig"}
+PACKAGES |= EXTRA_PACKAGES
+SIGNED = {name[:-4] for name in EXTRA_SIGNATURES} | set(UPDATERS.values()) | {name for name in PACKAGES if name.endswith((".deb", ".rpm"))}
 ASSETS = PACKAGES | {name + ".sig" for name in SIGNED} | {"latest.json"}
 INPUTS = ASSETS | {"github-release.json"}
 
@@ -52,7 +57,10 @@ def asset_map(release):
     if release.get("draft") or release.get("prerelease"):
         raise ValueError("Draft/prerelease cannot be mirrored")
     assets = {asset["name"]: asset for asset in release["assets"]}
-    for name in ASSETS:
+    required = ASSETS
+    if version(tag) < (0, 2, 23):
+        required = (ASSETS - EXTRA_PACKAGES - EXTRA_SIGNATURES) | (assets.keys() & EXTRA_PACKAGES)
+    for name in required:
         asset = assets[name]  # Missing platforms/manifest must not replace the live version.
         if asset.get("state") != "uploaded" or not 0 < asset["size"] <= 2 * 1024**3:
             raise ValueError("Invalid asset: " + name)
@@ -61,7 +69,7 @@ def asset_map(release):
         expected = f"https://github.com/{REPOSITORY}/releases/download/{tag}/{name}"
         if asset["browser_download_url"] != expected:
             raise ValueError("Unexpected asset URL: " + name)
-    return {name: assets[name] for name in ASSETS}
+    return {name: assets[name] for name in required}
 
 
 def fetch_release(tag):
@@ -128,7 +136,7 @@ def receive(stream, directory):
             seen.add(member.name)
             with archive.extractfile(member) as source, (directory / member.name).open("xb") as output:
                 shutil.copyfileobj(source, output, 1024 * 1024)
-    if seen != INPUTS:
+    if "github-release.json" not in seen or seen != set(asset_map(read_json(directory / "github-release.json"))) | {"github-release.json"}:
         raise ValueError("Incomplete upload")
 
 
@@ -149,9 +157,10 @@ def publish(root, stage):
     releases = public / "releases"
     releases.mkdir(parents=True, exist_ok=True)
     current = public / "latest"
+    installed = None
     if current.exists():
         installed = read_json(current / "release.json")["tag_name"]
-        if version(tag) <= version(installed):
+        if version(tag) < version(installed):
             prune(root)
             print("Already serving " + installed + "; ignoring " + tag, flush=True)
             return
@@ -162,12 +171,28 @@ def publish(root, stage):
         "tag_name": tag, "body": release.get("body", ""),
         "published_at": release.get("published_at"),
         "assets": [{"name": name, "browser_download_url": f"{BASE_URL}/releases/{tag}/{name}"}
-                   for name in sorted(PACKAGES)],
+                   for name in sorted(PACKAGES & asset_map(release).keys())],
     })
     (stage / "github-release.json").unlink()
     stage.chmod(0o755)
     for path in stage.iterdir():
         path.chmod(0o644)
+    if tag == installed:
+        # URLs for an existing release are immutable. Add files first, then expose
+        # the new download choices together; an interrupted addition can retry.
+        files = [path for path in stage.iterdir() if path.name not in {"latest.json", "release.json"}]
+        for path in files:
+            existing = current / path.name
+            if existing.exists() and not filecmp.cmp(existing, path, shallow=False):
+                raise ValueError("Refusing to replace published file: " + path.name)
+        if read_json(current / "latest.json")["platforms"] != manifest["platforms"]:
+            raise ValueError("Refusing to replace published updater entries")
+        for path in files:
+            if not (current / path.name).exists():
+                os.link(path, current / path.name)
+        os.replace(stage / "release.json", current / "release.json")
+        prune(root)
+        return
     target = releases / tag
     # Only remove an unfinished target that is not the active release.
     if target.exists():
@@ -211,9 +236,14 @@ def main():
                 shutil.rmtree(stale)
         release = fetch_release(args.tag) if args.command == "sync" else None
         current = args.root / "public/latest/release.json"
-        if release and current.exists() and version(release["tag_name"]) <= version(read_json(current)["tag_name"]):
-            print("Mirror is current", flush=True)
-            return
+        if release and current.exists():
+            installed = read_json(current)
+            expected = PACKAGES & asset_map(release).keys()
+            if (version(release["tag_name"]) < version(installed["tag_name"])
+                    or (release["tag_name"] == installed["tag_name"]
+                        and expected == {asset["name"] for asset in installed["assets"]})):
+                print("Mirror is current", flush=True)
+                return
         with tempfile.TemporaryDirectory(prefix="upload-", dir=staging) as directory:
             stage = Path(directory)
             if release:

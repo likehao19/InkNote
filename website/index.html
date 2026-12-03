@@ -11,7 +11,7 @@
     <title>墨笺 InkNote — 专注写作的 Markdown 编辑器</title>
     <link rel="icon" href="./assets/inknote-icon.png" />
     <link rel="stylesheet" href="./styles.css" />
-    <script src="./app.js?v=0.2.18" defer></script>
+    <script src="./app.js?v=0.2.23" defer></script>
     <script src="./motion.js" defer></script>
     <script src="gallery.js" defer></script>
   </head>
@@ -318,7 +318,7 @@
               </div>
               <div>
                 <h3>Windows</h3>
-                <p data-i18n="windowsMeta">Windows 10/11 · x64 · 中文安装程序</p>
+                <p data-i18n="windowsMeta">Windows 10/11 · x64</p>
               </div>
               <a
                 class="button button-primary download-link"
@@ -328,6 +328,10 @@
                 ><span data-windows-download>下载 Windows x64</span
                 ><span aria-hidden="true">↓</span></a
               >
+              <div class="download-options">
+                <a class="package-link download-link" data-platform="windows-portable" href="https://inknote.likh.cn/downloads/latest/InkNote-Windows-x64-Portable.zip"><span><strong data-i18n="portableZip">免安装 ZIP</strong><small>Windows x64</small></span><span>↓</span></a>
+                <a class="package-link download-link" data-platform="windows-msi" href="https://inknote.likh.cn/downloads/latest/InkNote-Windows-x64.msi"><span><strong>MSI</strong><small>Windows x64</small></span><span>↓</span></a>
+              </div>
             </article>
 
             <article class="download-card" data-download-card="macos">
@@ -365,6 +369,7 @@
                   ><span><strong>Intel Mac</strong><small>x86_64 · DMG</small></span
                   ><span>↓</span></a
                 >
+                <a class="package-link download-link" data-platform="macos-universal" href="https://inknote.likh.cn/downloads/latest/InkNote-macOS-universal.dmg"><span><strong data-i18n="universalMac">通用版</strong><small>Intel + ARM64 · DMG</small></span><span>↓</span></a>
               </div>
             </article>
 

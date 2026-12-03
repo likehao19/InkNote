@@ -20,7 +20,7 @@ const messages = {
     workflowTitle: "从打开到交付，保持一条写作流", workflowText: "使用文件关联快速预览，切换到编辑模式继续修改；需要交付时直接导出 HTML，Windows/macOS 还可导出 PDF。源文件始终是标准 Markdown。",
     flow1Title: "打开", flow1Text: "文件、文件夹或最近文档", flow2Title: "写作", flow2Text: "实时预览或源码模式", flow3Title: "交付", flow3Text: "保存 Markdown，导出 HTML/PDF",
     downloadTitle: "下载 InkNote", downloadLead: "已覆盖 Windows、macOS 与主流 Linux 发行版。", checking: "正在检查最新版本…", releaseReady: "最新版本 {version}", releaseFallback: "暂时使用稳定版下载地址",
-    detectedKicker: "智能推荐", recommended: "推荐", windowsMeta: "Windows 10/11 · x64 · 中文安装程序", macMeta: "支持 Apple 芯片与 Intel Mac · DMG", appleSilicon: "Apple 芯片", linuxMeta: "AppImage、DEB 与 RPM · x64 / ARM64",
+    detectedKicker: "智能推荐", recommended: "推荐", portableZip: "免安装 ZIP", universalMac: "通用版", windowsMeta: "Windows 10/11 · x64", macMeta: "支持 Apple 芯片与 Intel Mac · DMG", appleSilicon: "Apple 芯片", linuxMeta: "AppImage、DEB 与 RPM · x64 / ARM64",
     download: "下载", otherPackages: "校验签名或下载历史版本：", allReleases: "查看全部 Releases ↗",
     detectedWindowsTitle: "已识别 Windows", detectedWindowsDescription: "推荐 Windows 10/11 x64 中文安装程序。", detectedWindowsLabel: "下载 Windows x64",
     detectedMacArmTitle: "已识别 Apple 芯片 Mac", detectedMacArmDescription: "推荐适用于 M 系列芯片的 ARM64 DMG 安装包。", detectedMacArmLabel: "下载 macOS ARM64",
@@ -52,7 +52,7 @@ const messages = {
     workflowTitle: "One writing flow, from open to delivery", workflowText: "Preview files opened through system associations, switch to edit mode when needed, and export to HTML or, on Windows and macOS, PDF. The source always remains standard Markdown.",
     flow1Title: "Open", flow1Text: "A file, folder, or recent document", flow2Title: "Write", flow2Text: "Live preview or source mode", flow3Title: "Deliver", flow3Text: "Save Markdown or export HTML/PDF",
     downloadTitle: "Download InkNote", downloadLead: "Available for Windows, macOS, and major Linux distributions.", checking: "Checking the latest release…", releaseReady: "Latest release {version}", releaseFallback: "Using stable download links",
-    detectedKicker: "Recommended for you", recommended: "Recommended", windowsMeta: "Windows 10/11 · x64 · Chinese installer", macMeta: "Apple silicon and Intel Mac · DMG", appleSilicon: "Apple silicon", linuxMeta: "AppImage, DEB, and RPM · x64 / ARM64",
+    detectedKicker: "Recommended for you", recommended: "Recommended", portableZip: "Portable ZIP", universalMac: "Universal", windowsMeta: "Windows 10/11 · x64", macMeta: "Apple silicon and Intel Mac · DMG", appleSilicon: "Apple silicon", linuxMeta: "AppImage, DEB, and RPM · x64 / ARM64",
     download: "Download", otherPackages: "Signatures or previous versions:", allReleases: "View all Releases ↗",
     detectedWindowsTitle: "Windows detected", detectedWindowsDescription: "The Windows 10/11 x64 installer is recommended for this device.", detectedWindowsLabel: "Download Windows x64",
     detectedMacArmTitle: "Apple silicon Mac detected", detectedMacArmDescription: "The ARM64 DMG is recommended for M-series Macs.", detectedMacArmLabel: "Download macOS ARM64",
@@ -95,6 +95,9 @@ function chooseAsset(assets, platform) {
   const candidates = assets.filter((asset) => !asset.name.endsWith(".sig"));
   const tests = {
     windows: [/^InkNote-Windows-x64-Setup\.exe$/i, /x64[-_]setup\.exe$/i, /setup\.exe$/i],
+    "windows-portable": [/^InkNote-Windows-x64-Portable\.zip$/i],
+    "windows-msi": [/^InkNote-Windows-x64\.msi$/i],
+    "macos-universal": [/^InkNote-macOS-universal\.dmg$/i],
     "macos-x64": [/^InkNote-macOS-x86_64\.dmg$/i, /x86_64\.dmg$/i, /x64\.dmg$/i],
     "macos-arm64": [/^InkNote-macOS-arm64\.dmg$/i, /aarch64\.dmg$/i, /arm64\.dmg$/i],
     "linux-x64-appimage": [/^InkNote-Linux-x86_64\.AppImage$/i],

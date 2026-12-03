@@ -81,6 +81,20 @@ class MirrorTests(unittest.TestCase):
         self.assertEqual((self.root / "public/latest").resolve().name, "v1.0.1")
         self.assertEqual(len(list((self.root / "public/releases").iterdir())), 1)
 
+    def test_same_version_adds_missing_formats_without_changing_the_updater(self):
+        tag = "v0.2.23"
+        mirror.publish(self.root, self.fixture(tag))
+        current = self.root / "public/latest"
+        before = (current / "latest.json").read_bytes()
+        for name in mirror.EXTRA_PACKAGES | mirror.EXTRA_SIGNATURES:
+            (current / name).unlink()
+        mirror.publish(self.root, self.fixture(tag))
+        self.assertTrue(all((current / name).is_file() for name in mirror.EXTRA_PACKAGES | mirror.EXTRA_SIGNATURES))
+        self.assertEqual((current / "latest.json").read_bytes(), before)
+        (current / "InkNote-Windows-x64-Portable.zip").write_bytes(b"already published")
+        with self.assertRaisesRegex(ValueError, "Refusing to replace"):
+            mirror.publish(self.root, self.fixture(tag))
+
     def test_receive_rejects_paths_symlinks_and_incomplete_archives(self):
         for name, kind in [("../escape", tarfile.REGTYPE), ("latest.json", tarfile.SYMTYPE), ("latest.json", tarfile.REGTYPE)]:
             with self.subTest(name=name, kind=kind):

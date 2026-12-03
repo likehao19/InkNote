@@ -11,7 +11,7 @@ on:
         description: "Platform group to build"
         required: true
         type: choice
-        default: "linux"
+        default: "all"
         options:
           - linux
           - desktop
@@ -221,7 +221,8 @@ jobs:
           args: "--bundles deb,rpm,appimage"
 
   publish-extras:
-    if: github.event_name == 'push' || inputs.platforms == 'all' || inputs.platforms == 'desktop' || inputs.platforms == 'extras'
+    needs: publish
+    if: always() && (needs.publish.result == 'success' || (inputs.platforms == 'extras' && needs.publish.result == 'skipped'))
     permissions:
       contents: write
     strategy:
@@ -301,14 +302,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          # Desktop jobs create the release; wait if the extra build finished first.
-          for attempt in {1..60}; do
-            if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then break; fi
-            sleep 10
-          done
-          gh release upload "$RELEASE_TAG" packages/*
+        run: gh release upload "$RELEASE_TAG" packages/*
 
   publish-updater-manifest:
     name: Publish updater manifest
@@ -420,7 +414,8 @@ jobs:
           gh release upload "$RELEASE_TAG" latest.json --clobber
 
   mirror-to-likh:
-    needs: publish-updater-manifest
+    needs: [publish-updater-manifest, publish-extras]
+    if: always() && (needs.publish-updater-manifest.result == 'success' || (inputs.platforms == 'extras' && needs.publish-extras.result == 'success'))
     uses: ./.github/workflows/mirror-release.yml
     with:
       tag: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}

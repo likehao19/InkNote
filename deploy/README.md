@@ -21,7 +21,11 @@ Only the latest complete stable version is kept on the server. Packages from
 older versions are removed after the pointer switches; old versioned links then
 return 404. Historical releases remain on GitHub. Partial uploads live outside
 the public directory and are removed on failure or the next locked run after an
-interruption. Same/older versions never overwrite the active version.
+interruption. From v0.2.23 the mirror also requires the Windows portable ZIP and
+MSI and the universal macOS DMG and updater archive. To add missing formats to
+an existing release, dispatch Release InkNote with its tag and `platforms=extras`.
+A same-version sync checks that existing binaries match, adds only missing files
+and replaces the website manifest last. Older versions cannot overwrite the active release.
 
 Both push and pull use `/srv/inknote-downloads/sync.lock`. The systemd timer runs
 every 30 minutes with up to 30 seconds jitter. Downloads are streamed, and the
