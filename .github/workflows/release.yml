@@ -18,6 +18,7 @@ on:
           - all
           - manifest
           - extras
+          - extras-macos
   push:
     tags:
       - "v*"
@@ -222,17 +223,13 @@ jobs:
 
   publish-extras:
     needs: publish
-    if: always() && (needs.publish.result == 'success' || (inputs.platforms == 'extras' && needs.publish.result == 'skipped'))
+    if: always() && (needs.publish.result == 'success' || (startsWith(inputs.platforms, 'extras') && needs.publish.result == 'skipped'))
     permissions:
       contents: write
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: windows-latest
-            args: "--bundles msi"
-          - os: macos-latest
-            args: "--target universal-apple-darwin --bundles app,dmg"
+        os: ${{ fromJSON(inputs.platforms == 'extras-macos' && '["macos-latest"]' || '["windows-latest","macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     env:
       RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
@@ -264,7 +261,7 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
-        run: pnpm tauri build ${{ matrix.args }}
+        run: pnpm tauri build ${{ runner.os == 'macOS' && '--target universal-apple-darwin --bundles app,dmg' || '--bundles msi' }}
       - name: Package Windows MSI and portable application
         if: runner.os == 'Windows'
         shell: pwsh
@@ -293,7 +290,10 @@ jobs:
         run: |
           set -eu
           bundle=InkNote/src-tauri/target/universal-apple-darwin/release/bundle
-          lipo -verify_arch x86_64 arm64 "$bundle/macos/InkNote.app/Contents/MacOS/inknote"
+          app="$bundle/macos/InkNote.app"
+          executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
+          archs=$(lipo -archs "$app/Contents/MacOS/$executable")
+          [[ " $archs " == *" x86_64 "* && " $archs " == *" arm64 "* ]]
           mkdir packages
           cp "$bundle"/dmg/*.dmg packages/InkNote-macOS-universal.dmg
           cp "$bundle"/macos/*.app.tar.gz packages/InkNote-macOS-universal.app.tar.gz
@@ -415,7 +415,7 @@ jobs:
 
   mirror-to-likh:
     needs: [publish-updater-manifest, publish-extras]
-    if: always() && (needs.publish-updater-manifest.result == 'success' || (inputs.platforms == 'extras' && needs.publish-extras.result == 'success'))
+    if: always() && (needs.publish-updater-manifest.result == 'success' || (startsWith(inputs.platforms, 'extras') && needs.publish-extras.result == 'success'))
     uses: ./.github/workflows/mirror-release.yml
     with:
       tag: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
