@@ -3833,3 +3833,10 @@ html[data-md-theme="github"] .md-codeblock-copy {
   z-index: 1;
 }
 .md-codeblock-widget { position: relative; }
+
+.reload-comparison { width: min(760px, 90vw); }
+.reload-diff { max-height: 50vh; overflow: auto; user-select: text; overflow-wrap: anywhere; }
+.reload-diff pre { white-space: pre-wrap; background: var(--bg); padding: 8px; }
+.reload-diff pre > * { display: block; }
+.reload-diff [data-change="-"] { background: rgba(210, 65, 65, .16); }
+.reload-diff [data-change="+"] { background: rgba(30, 160, 85, .16); }

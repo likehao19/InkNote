@@ -28,7 +28,7 @@ export function findLinkedHeading(content: string, fragment: string): number | u
   return extractMarkdownOutline(content).find((item) => item.anchor === anchor || item.text === anchor)?.line;
 }
 
-export function openPreviewLink(view: EditorView, url: string, sourcePath: string | null) {
+export function openPreviewLink(view: EditorView, url: string, sourcePath: string | null, sourcePos: number) {
   if (/^(?:https?:\/\/|mailto:|tel:)/i.test(url)) {
     void openUrl(url).catch(() => editorShowError(t(getLocale(), "error.openPreviewLink", { path: url })));
     return;
@@ -38,12 +38,14 @@ export function openPreviewLink(view: EditorView, url: string, sourcePath: strin
   const fragment = hash < 0 ? "" : url.slice(hash + 1);
   if (target) {
     const path = sourcePath && resolveDocumentLink(sourcePath, target);
-    if (path) editorOpenDocumentLink(path, fragment);
+    if (path) editorOpenDocumentLink(path, fragment, view.state.doc.lineAt(sourcePos).number);
     else editorShowError(t(getLocale(), "error.localDocumentLink", { path: url }));
     return;
   }
   const headingLine = findLinkedHeading(view.state.doc.toString(), fragment);
-  if (headingLine) {
+  if (headingLine && sourcePath) {
+    editorOpenDocumentLink(sourcePath, fragment, view.state.doc.lineAt(sourcePos).number);
+  } else if (headingLine) {
     const line = view.state.doc.line(headingLine);
     view.dispatch({ selection: { anchor: line.from }, scrollIntoView: true });
     view.focus();

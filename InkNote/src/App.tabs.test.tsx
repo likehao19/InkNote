@@ -8,6 +8,7 @@ import { emit } from "@tauri-apps/api/event";
 import App from "./App";
 import { useTabsStore } from "./store/useTabsStore";
 import { resetSettingsStoreForTests } from "./lib/settingsStore";
+import { editorOpenDocumentLink } from "./lib/editorBridge";
 import { NATIVE_MENU_EVENT } from "./lib/nativeMenu";
 import { setAutoAddDocumentFolder, setRestoreLastFile, getSidebarVisiblePref, setSidebarVisiblePref } from "./lib/preferences";
 import * as fileApi from "./lib/tauri";
@@ -657,6 +658,26 @@ describe("multi-document workflows", () => {
     expect(document.querySelector(".document-tab-error")).not.toBeNull();
   });
 
+  it("compares local edits with disk and asks again if the reviewed file changes", async () => {
+    await openFile("/notes/A.md");
+    await act(async () => useTabsStore.getState().updateContent(useTabsStore.getState().activeId, "local line"));
+    files.set("/notes/A.md", "disk line");
+    await act(async () => { await emit("file-changed", "/notes/A.md"); });
+    await vi.waitFor(async () => {
+      await settle();
+      expect(document.querySelector("#reload-title")).not.toBeNull();
+    });
+    await clickButton("查看差异");
+    expect(document.querySelector('.reload-diff [data-change="-"]')?.textContent).toBe("-local line");
+    expect(document.querySelector('.reload-diff [data-change="+"]')?.textContent).toBe("+disk line");
+    files.set("/notes/A.md", "newer disk line");
+    await clickButton("重新加载");
+    expect(useTabsStore.getState().getActive()?.content).toBe("local line");
+    expect(document.querySelector(".reload-diff")?.textContent).toContain("+newer disk line");
+    await clickButton("重新加载");
+    expect(useTabsStore.getState().getActive()?.content).toBe("newer disk line");
+  });
+
   it("does not discard edits made while an external read is in flight", async () => {
     await openFile("/notes/A.md");
     let finishRead!: (value: Awaited<ReturnType<typeof fileApi.readTextFile>>) => void;
@@ -818,6 +839,31 @@ describe("multi-document workflows", () => {
     expect(view.dom.querySelector(".cm-document-search-match")).toBeNull();
     expect(useTabsStore.getState().getActive()?.dirty).toBe(false);
     expect(view.state.doc.toString()).toBe(files.get("/notes/A.md"));
+  });
+
+  it("reopens several closed tabs at their individual positions in reverse close order", async () => {
+    await openFile("/notes/A.md");
+    await openFile("/notes/B.md");
+    files.set("/notes/C.md", "C");
+    await openFile("/notes/C.md");
+    await tabMenu("/notes/C.md", "关闭左侧标签");
+    expect(useTabsStore.getState().tabs.map(t => t.path)).toEqual(["/notes/C.md"]);
+    await menu("reopen-closed");
+    await menu("reopen-closed");
+    expect(useTabsStore.getState().tabs.map(t => t.path)).toEqual(["/notes/A.md", "/notes/B.md", "/notes/C.md"]);
+  });
+
+  it("returns from a linked heading to the source line, including after the source tab closes", async () => {
+    files.set("/notes/A.md", "Intro\n\n[Read B](B.md#section)");
+    files.set("/notes/B.md", "Intro\n\n# Section");
+    await openFile("/notes/A.md");
+    await act(async () => editorOpenDocumentLink("/notes/B.md", "section", 3));
+    await waitForPath("/notes/B.md");
+    await clickButton("关闭 A.md");
+    await clickButton("返回链接来源");
+    await waitForPath("/notes/A.md");
+    await vi.waitFor(() => expect(activeView().state.selection.main.head).toBe(7));
+    expect(document.querySelector('[aria-label="返回链接来源"]')).toBeNull();
   });
 
   it("copies the right-clicked background tab path", async () => {

@@ -4,7 +4,7 @@ import { getStoredValue, setStoredValue } from "./settingsStore";
 const STORAGE_KEY = "mdnote.shortcuts";
 
 export const APP_SHORTCUT_ACTIONS = [
-  "new", "open", "save", "saveAs", "closeFile", "reopenClosed",
+  "new", "open", "save", "saveAs", "closeFile", "reopenClosed", "linkBack",
   "quickOpen", "settings", "find", "findReplace", "globalSearch",
   "toggleSidebar", "toggleMode", "focusMode", "typewriterMode",
   "fullscreen", "zoomIn", "zoomOut",
@@ -20,6 +20,7 @@ const DEFAULT_SHORTCUTS: ShortcutMap = {
   saveAs: "Mod+Shift+S",
   closeFile: "Mod+W",
   reopenClosed: "Mod+Shift+T",
+  linkBack: isMac ? "Mod+[" : "Alt+Left",
   quickOpen: "Mod+P",
   settings: "Mod+,",
   find: "Mod+F",

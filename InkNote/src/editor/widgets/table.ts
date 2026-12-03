@@ -1213,7 +1213,7 @@ function attachCellEvents(wrap: HTMLElement, filePath: string | null) {
     if (!target) return false;
     event.preventDefault();
     event.stopPropagation();
-    openPreviewLink(view, target, filePath);
+    openPreviewLink(view, target, filePath, view.posAtDOM(wrap));
     return true;
   };
 

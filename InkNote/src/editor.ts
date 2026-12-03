@@ -1292,7 +1292,7 @@ function mediaHandlers(assetContext: { filePath: string | null }, onOpenMarkdown
         const url = link.dataset.htmlHref ?? (pos == null ? null : urlAtPos(view.state, pos));
         if (url) {
           event.preventDefault();
-          openPreviewLink(view, url, assetContext.filePath);
+          openPreviewLink(view, url, assetContext.filePath, pos ?? view.posAtDOM(link));
           return true;
         }
       }

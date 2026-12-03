@@ -28,6 +28,7 @@ const shortcutGroups = (app: ShortcutMap): { titleKey: MessageKey; items: [Messa
       ["shortcuts.saveAs", formatShortcut(app.saveAs)],
       ["shortcuts.closeFile", formatShortcut(app.closeFile)],
       ["shortcuts.reopenClosed", formatShortcut(app.reopenClosed)],
+      ["tabs.linkBack", formatShortcut(app.linkBack)],
       ["shortcuts.quickOpen", formatShortcut(app.quickOpen)],
       ["shortcuts.settings", formatShortcut(app.settings)],
     ],

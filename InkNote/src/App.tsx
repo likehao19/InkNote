@@ -20,6 +20,7 @@ import WelcomePanel from "./components/WelcomePanel";
 import * as api from "./lib/tauri";
 import { initPlatform } from "./lib/platform";
 import { setConfirmHandler } from "./lib/confirmBridge";
+import { readEditorViewState, type EditorViewState } from "./lib/editorViewState";
 import { setEditorBridge, type PromptRequest } from "./lib/editorBridge";
 import {
   addRecentFile,
@@ -193,7 +194,10 @@ export default function App() {
   const [saveChoiceName, setSaveChoiceName] = useState<string | null>(null);
   const scrollAfterLoadRef = useRef<number | null>(null);
   const linkedHeadingRef = useRef<{ tabId: string; line: number } | null>(null);
-  const closedDocRef = useRef<{
+  const [linkHistory, setLinkHistory] = useState<{ id: string; path: string; line: number }[]>([]);
+  const closedDocs = useRef<{
+    index: number;
+    viewState?: EditorViewState;
     fileIdentity?: string;
     path: string | null;
     content: string;
@@ -205,7 +209,7 @@ export default function App() {
     documentEditable: boolean;
     sampleDocument: boolean;
     pendingImages: PendingImageSnapshot[];
-  } | null>(null);
+  }[]>([]);
   const { message: toastMessage, toastKind, show, showSuccess, showError } = useToast();
   const updateRunningRef = useRef(false);
   const updateCheckRunningRef = useRef(false);
@@ -280,10 +284,15 @@ export default function App() {
   const [folderPaths, setFolderPaths] = useState<string[]>([]);
   const [dirTick, setDirTick] = useState(0);
   const [recentFiles, setRecentFiles] = useState(getRecentFiles);
-  const [reloadPrompt, setReloadPrompt] = useState(false);
+  const [reloadPrompt, setReloadPrompt] = useState<{ id: string; path: string; disk: api.TextFileContent } | null>(null);
+  const currentPrompt = useRef(reloadPrompt);
+  useLayoutEffect(() => { currentPrompt.current = reloadPrompt; }, [reloadPrompt]);
   useLayoutEffect(() => {
-    setReloadPrompt(false);
+    setReloadPrompt(null);
   }, [activeTabId]);
+  useEffect(() => {
+    if (active?.externalStatus !== "conflict") setReloadPrompt(null);
+  }, [active?.externalStatus]);
   const [tablePickerOpen, setTablePickerOpen] = useState(false);
   const [confirmMessage, setConfirmMessage] = useState<string | null>(null);
   const [linkDialogText, setLinkDialogText] = useState<string | null>(null);
@@ -529,6 +538,24 @@ export default function App() {
     [openTab, activateTab, setDocumentOptions, setMode, setTitle, showError, externalOpenReadOnly, followRenamedTab, addDocumentFolderToWorkspace, scrollToLinkedHeading],
   );
 
+  const goBackToLink = useCallback(async () => {
+    const origin = linkHistory[linkHistory.length - 1];
+    if (!origin) return;
+    const tab = useTabsStore.getState().tabs.find((item) => item.id === origin.id);
+    if (tab) {
+      fileLoadRequestRef.current++;
+      activateTab(tab.id);
+    } else {
+      const opening = loadFile(origin.path);
+      const request = fileLoadRequestRef.current;
+      if (!await opening || request !== fileLoadRequestRef.current) return;
+    }
+    const id = useTabsStore.getState().activeId;
+    if (editorRefs.current.has(id)) scrollToLinkedHeading(id, origin.line);
+    else linkedHeadingRef.current = { tabId: id, line: origin.line };
+    setLinkHistory((history) => history.filter((item) => item !== origin));
+  }, [linkHistory, activateTab, loadFile, scrollToLinkedHeading]);
+
   const openFileAtLine = useCallback(
     async (path: string, line: number) => {
       const tab = getActive();
@@ -597,6 +624,7 @@ export default function App() {
           const disk = await api.readTextFile(tab.path);
           if (disk.content !== tab.diskContent) {
             useTabsStore.getState().setExternalStatus(tab.id, "conflict");
+            if (useTabsStore.getState().activeId === tab.id) setReloadPrompt({ id: tab.id, path, disk });
             throw new Error(t(locale, "error.externalConflict"));
           }
         }
@@ -787,6 +815,8 @@ export default function App() {
           }
         }
         const closedSnapshot = {
+          index: useTabsStore.getState().tabs.findIndex((item) => item.id === targetId),
+          viewState: readEditorViewState(tab.id) ?? tab.viewState,
           fileIdentity: tab.fileIdentity,
           path: tab.path,
           content: tab.content,
@@ -802,7 +832,8 @@ export default function App() {
         fileLoadRequestRef.current++;
         clearPendingImages(tab.id);
         if (tab.path || tab.content.trim()) {
-          closedDocRef.current = closedSnapshot;
+          closedDocs.current.push(closedSnapshot);
+          if (closedDocs.current.length > 20) closedDocs.current.shift();
           setCanReopenClosed(true);
         }
         closeTab(tab.id);
@@ -813,7 +844,7 @@ export default function App() {
   }, [closeTab, saveTab, askSaveChanges]);
 
   const handleReopenClosed = useCallback(async () => {
-    const snap = closedDocRef.current;
+    const snap = closedDocs.current.pop();
     if (!snap) {
       show(t(locale, "toast.nothingToReopen"));
       return;
@@ -822,15 +853,16 @@ export default function App() {
     const existing = snap.path && useTabsStore.getState().tabs.find((tab) => tab.path && sameDocumentPath(tab.path, snap.path!));
     const restoredId = restoreTab(snap);
     if (!existing) {
+      const position = useTabsStore.getState().tabs[snap.index];
+      if (position) moveTabBefore(restoredId, position.id);
       restorePendingImages(snap.pendingImages, restoredId);
       setDocumentOptions(restoredId, { externalDocument: snap.externalDocument, documentEditable: snap.documentEditable, sampleDocument: snap.sampleDocument });
     }
-    closedDocRef.current = null;
-    setCanReopenClosed(false);
+    setCanReopenClosed(closedDocs.current.length > 0);
     setTitle(snap.path);
     if (snap.path && !snap.externalDocument) setLastFile(snap.path);
     show(t(locale, "toast.reopened"));
-  }, [restoreTab, setDocumentOptions, setTitle, show, locale]);
+  }, [restoreTab, moveTabBefore, setDocumentOptions, setTitle, show, locale]);
 
   const handleRenamePath = useCallback(
     async (path: string, newName: string, _isDir: boolean) => {
@@ -1007,7 +1039,7 @@ export default function App() {
     setTablePickerOpen(false);
   }, []);
 
-  const handleExternalChange = useCallback(async () => {
+  const handleExternalChange = useCallback(async (reviewId?: string) => {
     if (!externalSyncRef.current.active) return;
     const epoch = externalSyncRef.current.epoch;
     await Promise.all(useTabsStore.getState().tabs.map(async (tab) => {
@@ -1040,7 +1072,10 @@ export default function App() {
           store.setExternalStatus(tab.id, undefined);
         } else if (current.dirty) {
           store.setExternalStatus(tab.id, "conflict");
-          if (store.activeId === tab.id && current.externalStatus !== "conflict") setReloadPrompt(true);
+          if (store.activeId === tab.id) {
+            setReloadPrompt((previous) => current.externalStatus !== "conflict" || reviewId === tab.id || previous?.id === tab.id
+              ? { id: tab.id, path, disk } : previous);
+          }
         } else {
           loadFromDisk(tab.id, path, disk.content, disk.encoding, disk.fileIdentity);
           if (store.activeId === tab.id) show(t(locale, "toast.externalReload"));
@@ -1058,17 +1093,23 @@ export default function App() {
 
   const reloadFromDisk = useCallback(async () => {
     const tab = getActive();
-    if (!tab?.path) return;
+    if (!tab?.path || reloadPrompt?.id !== tab.id || reloadPrompt.path !== tab.path) return;
     try {
       const disk = await api.readTextFile(tab.path);
-      if (!useTabsStore.getState().tabs.some((item) => item.id === tab.id && item.path === tab.path)) return;
+      const current = getActive();
+      if (current?.id !== tab.id || current.path !== tab.path || currentPrompt.current?.id !== tab.id) return;
+      if (disk.content !== reloadPrompt.disk.content || current.content !== tab.content) {
+        setReloadPrompt({ id: tab.id, path: tab.path, disk });
+        show(t(locale, "reload.changedAgain"));
+        return;
+      }
       loadFromDisk(tab.id, tab.path, disk.content, disk.encoding, disk.fileIdentity);
-      setReloadPrompt(false);
+      setReloadPrompt(null);
       show(t(locale, "toast.reloaded"));
     } catch (error) {
       showError(error);
     }
-  }, [getActive, loadFromDisk, show, showError, locale]);
+  }, [getActive, reloadPrompt, loadFromDisk, show, showError, locale]);
 
   const handleOpenSample = useCallback(async () => {
     const request = ++fileLoadRequestRef.current;
@@ -1598,7 +1639,16 @@ export default function App() {
         }),
       requestSave: () => saveTab(),
       requestSearch: openDocumentSearch,
-      openDocumentLink: (path, anchor) => { void loadFile(path, { linkAnchor: anchor }); },
+      openDocumentLink: async (path, anchor, line) => {
+        const source = useTabsStore.getState().getActive();
+        if (!source?.path) return;
+        const origin = { id: source.id, path: source.path, line };
+        const opening = loadFile(path, { linkAnchor: anchor });
+        const request = fileLoadRequestRef.current;
+        if (await opening && request === fileLoadRequestRef.current) {
+          setLinkHistory((history) => [...history.slice(-49), origin]);
+        }
+      },
       showError,
       showMessage: (msg) => show(msg),
     });
@@ -1765,9 +1815,10 @@ export default function App() {
         if (!documentSearch.open) openDocumentSearch(false);
         return;
       }
-      if (modalOpen) return;
+      if (modalOpen || (action === "linkBack" && !linkHistory.length)) return;
       e.preventDefault();
       switch (action) {
+        case "linkBack": void goBackToLink(); break;
         case "quickOpen": setQuickOpenOpen(true); break;
         case "toggleSidebar": setSidebarVisible((value) => !value); break;
         case "toggleMode": toggleEditorMode(); break;
@@ -1800,6 +1851,7 @@ export default function App() {
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [
+    goBackToLink, linkHistory.length,
     saveTab,
     saveAs,
     openFile,
@@ -1942,11 +1994,8 @@ export default function App() {
     } else {
       clearLastFile();
     }
-    if (active?.externalStatus) {
-      showError(new Error(t(locale, active.externalStatus === "conflict" ? "error.externalConflict" : "error.externalFileMissing")));
-      if (active.externalStatus === "conflict") setReloadPrompt(true);
-    }
-    void handleExternalChange();
+    if (active?.externalStatus === "unavailable") showError(new Error(t(locale, "error.externalFileMissing")));
+    void handleExternalChange(active?.id);
   }, [active?.id, active?.path, setTitle, showError, handleExternalChange]);
 
   const watchedPathsKey = JSON.stringify(tabs.flatMap((tab) => tab.path ? [tab.path] : []).sort());
@@ -1954,7 +2003,7 @@ export default function App() {
     const paths = JSON.parse(watchedPathsKey) as string[];
     fileWatchChainRef.current = fileWatchChainRef.current.catch(() => undefined)
       .then(() => paths.length ? api.watchFiles(paths) : api.unwatchFile())
-      .then(handleExternalChange).catch(showError);
+      .then(() => handleExternalChange()).catch(showError);
   }, [watchedPathsKey, handleExternalChange, showError]);
 
   useEffect(() => {
@@ -2146,13 +2195,14 @@ export default function App() {
         )}
         <main className={`main${showDocumentAccessControl ? " has-document-access-control" : ""}`}>
           {!focusMode && <DocumentTabs tabs={tabs} activeId={activeTabId} locale={locale}
-            onMove={moveTabBefore}
+            onMove={moveTabBefore} onBack={linkHistory.length ? goBackToLink : undefined}
             onCopyPath={(path) => void handleCopyPath(path)}
             onSelect={(id) => {
               fileLoadRequestRef.current++;
               activateTab(id);
               const tab = useTabsStore.getState().tabs.find((item) => item.id === id);
-              if (tab?.externalStatus) showError(new Error(t(locale, tab.externalStatus === "conflict" ? "error.externalConflict" : "error.externalFileMissing")));
+              if (tab?.externalStatus === "conflict") void handleExternalChange(tab.id);
+              else if (tab?.externalStatus) showError(new Error(t(locale, "error.externalFileMissing")));
             }} onClose={(id) => void handleCloseFile(id)} onCloseMany={(ids) => void handleCloseFile(ids)} onNew={() => void handleNewFile()} />}
           {showDocumentAccessControl && (
             <button
@@ -2386,11 +2436,12 @@ export default function App() {
             onClose={() => setAiDialog(null)}
           />
         )}
-        {reloadPrompt && (
+        {reloadPrompt && active?.id === reloadPrompt.id && active.path === reloadPrompt.path && active.externalStatus === "conflict" && (
           <ReloadDialog
+            path={reloadPrompt.path} local={active.content} disk={reloadPrompt.disk.content}
             locale={locale}
             onReload={reloadFromDisk}
-            onDismiss={() => setReloadPrompt(false)}
+            onDismiss={() => setReloadPrompt(null)}
           />
         )}
         {tablePickerOpen && (

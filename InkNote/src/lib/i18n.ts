@@ -148,6 +148,11 @@ export const messages = {
     "tabs.pathOpen": "该文件已在另一个标签中打开，请切换到该标签保存，或选择其他路径。",
     "title.brand": "墨笺",
 
+    "tabs.linkBack": "返回链接来源",
+    "reload.compare": "查看差异",
+    "reload.local": "编辑器内容",
+    "reload.disk": "磁盘内容",
+    "reload.changedAgain": "比较期间文件再次更改，请核对后重新加载。",
     "reload.title": "文件已更改",
     "reload.body": "此文件已在外部被修改，是否重新加载？未保存的更改将丢失。",
     "reload.keep": "保留当前",
@@ -711,6 +716,11 @@ export const messages = {
     "tabs.pathOpen": "This file is open in another tab. Save from that tab or choose a different path.",
     "title.brand": "InkNote",
 
+    "tabs.linkBack": "Back to link source",
+    "reload.compare": "View differences",
+    "reload.local": "Editor contents",
+    "reload.disk": "Disk contents",
+    "reload.changedAgain": "The file changed again. Review it before reloading.",
     "reload.title": "File Changed",
     "reload.body": "This file was modified externally. Reload? Unsaved changes will be lost.",
     "reload.keep": "Keep Current",

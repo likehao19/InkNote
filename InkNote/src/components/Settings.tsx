@@ -70,6 +70,7 @@ const SHORTCUT_LABEL_KEYS: Record<AppShortcutAction, MessageKey> = {
   saveAs: "shortcuts.saveAs",
   closeFile: "shortcuts.closeFile",
   reopenClosed: "shortcuts.reopenClosed",
+  linkBack: "tabs.linkBack",
   quickOpen: "shortcuts.quickOpen",
   settings: "shortcuts.settings",
   find: "shortcuts.find",

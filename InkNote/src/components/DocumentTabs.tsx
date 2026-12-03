@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Plus, X } from "lucide-react";
+import { ArrowLeft, Plus, X } from "lucide-react";
 import type { TabDoc } from "../store/useTabsStore";
 import { basename } from "../lib/paths";
 import { t, type Locale } from "../lib/i18n";
@@ -16,11 +16,12 @@ function insertionSlot(list: HTMLElement, x: number, y: number) {
   return list.children.length;
 }
 
-export default function DocumentTabs({ tabs, activeId, locale, onSelect, onMove, onClose, onCloseMany, onNew, onCopyPath }: {
+export default function DocumentTabs({ tabs, activeId, locale, onSelect, onBack, onMove, onClose, onCloseMany, onNew, onCopyPath }: {
   tabs: TabDoc[];
   activeId: string;
   locale: Locale;
   onSelect: (id: string) => void;
+  onBack?: () => void;
   onMove: (id: string, beforeId: string | null) => void;
   onClose: (id: string) => void;
   onCloseMany: (ids: string[]) => void;
@@ -61,6 +62,8 @@ export default function DocumentTabs({ tabs, activeId, locale, onSelect, onMove,
     setSlot(-1);
   }
   return <div className="document-tabs">
+    {onBack && <button type="button" className="document-tab-new" onClick={onBack}
+      aria-label={t(locale, "tabs.linkBack")} title={t(locale, "tabs.linkBack")}><ArrowLeft size={16} /></button>}
     <div ref={strip} role="tablist" aria-label={t(locale, "tabs.documents")} className="document-tab-list" onScroll={closeMenu}>
       {tabs.map((tab, index) => {
         const name = tab.path ? basename(tab.path) : t(locale, "title.untitled");
