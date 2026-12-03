@@ -17,6 +17,7 @@ on:
           - desktop
           - all
           - manifest
+          - extras
   push:
     tags:
       - "v*"
@@ -103,8 +104,8 @@ jobs:
 
             ### 下载
 
-            - Windows x64：中文安装程序
-            - macOS Intel：x86_64 DMG
+            - Windows x64：中文安装程序 / MSI / 免安装 ZIP
+            - macOS：通用 DMG，也可选 Intel 或 Apple 芯片专用 DMG
             - macOS Apple 芯片：ARM64 DMG
             - Linux x86_64：AppImage / DEB / RPM
             - Linux ARM64：AppImage / DEB / RPM
@@ -205,8 +206,8 @@ jobs:
 
             ### 下载
 
-            - Windows x64：中文安装程序
-            - macOS Intel：x86_64 DMG
+            - Windows x64：中文安装程序 / MSI / 免安装 ZIP
+            - macOS：通用 DMG，也可选 Intel 或 Apple 芯片专用 DMG
             - macOS Apple 芯片：ARM64 DMG
             - Linux x86_64：AppImage / DEB / RPM
             - Linux ARM64：AppImage / DEB / RPM
@@ -219,14 +220,105 @@ jobs:
           releaseAssetNamePattern: ${{ matrix.asset_pattern }}
           args: "--bundles deb,rpm,appimage"
 
+  publish-extras:
+    if: github.event_name == 'push' || inputs.platforms == 'all' || inputs.platforms == 'desktop' || inputs.platforms == 'extras'
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            args: "--bundles msi"
+          - os: macos-latest
+            args: "--target universal-apple-darwin --bundles app,dmg"
+    runs-on: ${{ matrix.os }}
+    env:
+      RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+    steps:
+      - name: Check release tag
+        shell: bash
+        run: '[[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]'
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: InkNote/pnpm-lock.yaml
+      - uses: dtolnay/rust-toolchain@stable
+      - if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: InkNote/src-tauri -> target
+      - run: pnpm install --frozen-lockfile
+        working-directory: InkNote
+      - name: Build signed bundles
+        working-directory: InkNote
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        run: pnpm tauri build ${{ matrix.args }}
+      - name: Package Windows MSI and portable application
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $release = "InkNote/src-tauri/target/release"
+          $msi = @(Get-ChildItem "$release/bundle/msi/*.msi")
+          if ($msi.Count -ne 1) { throw "Expected one MSI" }
+          New-Item -ItemType Directory -Path packages | Out-Null
+          Copy-Item $msi[0].FullName packages/InkNote-Windows-x64.msi
+          Copy-Item ($msi[0].FullName + ".sig") packages/InkNote-Windows-x64.msi.sig
+          $portable = "InkNote-$env:RELEASE_TAG-Windows-x64-Portable"
+          New-Item -ItemType Directory -Path $portable | Out-Null
+          Copy-Item "$release/inknote.exe" "$portable/InkNote.exe"
+          @"
+          InkNote $env:RELEASE_TAG - Windows x64 免安装版
+          解压整个 ZIP 后双击 InkNote.exe。需要 Windows 10/11 x64 和 Microsoft Edge WebView2 Runtime。
+          设置与草稿保存在 Windows 用户目录，与安装版共享。更新免安装版时请退出程序，再解压新的 ZIP。
+          应用内更新会运行安装程序。
+          "@ | Set-Content "$portable/README.txt" -Encoding utf8BOM
+          Compress-Archive -Path $portable -DestinationPath packages/InkNote-Windows-x64-Portable.zip
+          Expand-Archive packages/InkNote-Windows-x64-Portable.zip -DestinationPath verify
+          if ((Get-FileHash "verify/$portable/InkNote.exe").Hash -ne (Get-FileHash "$release/inknote.exe").Hash) { throw "Portable EXE mismatch" }
+      - name: Verify and collect universal macOS packages
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -eu
+          bundle=InkNote/src-tauri/target/universal-apple-darwin/release/bundle
+          lipo -verify_arch x86_64 arm64 "$bundle/macos/InkNote.app/Contents/MacOS/inknote"
+          mkdir packages
+          cp "$bundle"/dmg/*.dmg packages/InkNote-macOS-universal.dmg
+          cp "$bundle"/macos/*.app.tar.gz packages/InkNote-macOS-universal.app.tar.gz
+          cp "$bundle"/macos/*.app.tar.gz.sig packages/InkNote-macOS-universal.app.tar.gz.sig
+      - name: Upload extra formats
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          # Desktop jobs create the release; wait if the extra build finished first.
+          for attempt in {1..60}; do
+            if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then break; fi
+            sleep 10
+          done
+          gh release upload "$RELEASE_TAG" packages/*
+
   publish-updater-manifest:
     name: Publish updater manifest
-    needs: [publish, publish-linux]
+    needs: [publish, publish-linux, publish-extras]
     if: |
       always() &&
       (
         inputs.platforms == 'manifest' ||
         (
+          (needs.publish-extras.result == 'success' || needs.publish-extras.result == 'skipped') &&
           (needs.publish.result == 'success' || needs.publish.result == 'skipped') &&
           (needs.publish-linux.result == 'success' || needs.publish-linux.result == 'skipped') &&
           !(needs.publish.result == 'skipped' && needs.publish-linux.result == 'skipped')
