@@ -117,11 +117,15 @@ function activeView() {
 }
 
 async function clickButton(text: string) {
-  const button = Array.from(document.querySelectorAll<HTMLButtonElement>("button"))
-    .find((item) => item.textContent === text || item.getAttribute("aria-label") === text
-      || item.querySelector(".document-tab-name")?.textContent === text);
-  expect(button).toBeDefined();
-  await act(async () => button!.click());
+  const button = await vi.waitFor(async () => {
+    await act(async () => {});
+    const found = Array.from(document.querySelectorAll<HTMLButtonElement>("button"))
+      .find((item) => item.textContent === text || item.getAttribute("aria-label") === text
+        || item.querySelector(".document-tab-name")?.textContent === text);
+    expect(found).toBeDefined();
+    return found!;
+  }, { timeout: 5000 });
+  await act(async () => button.click());
   await settle();
 }
 
