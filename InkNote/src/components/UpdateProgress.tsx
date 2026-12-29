@@ -23,6 +23,12 @@ function formatBytes(value: number, locale: Locale): string {
     size /= 1024;
     unit += 1;
   }
+  const roundingFactor = unit === 0 ? 1 : 10;
+  const roundedSize = Math.round(size * roundingFactor) / roundingFactor;
+  if (roundedSize >= 1024 && unit < units.length - 1) {
+    size /= 1024;
+    unit += 1;
+  }
   return `${size.toLocaleString(locale === "zh" ? "zh-CN" : "en-US", {
     maximumFractionDigits: unit === 0 ? 0 : 1,
   })} ${units[unit]}`;

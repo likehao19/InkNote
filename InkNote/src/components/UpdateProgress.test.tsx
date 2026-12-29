@@ -57,3 +57,25 @@ describe("UpdateProgress", () => {
     expect(onInstall).toHaveBeenCalledOnce();
   });
 });
+
+  it("promotes rounded download sizes while keeping the progress display", () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+
+    act(() => root?.render(
+      <UpdateProgress
+        locale="en"
+        state={{
+          phase: "downloading",
+          percent: 50,
+          downloaded: 1048575,
+          total: 1048576,
+        }}
+        onInstall={() => {}}
+      />,
+    ));
+
+    expect(host.textContent).toContain("1 MB / 1 MB");
+    expect(host.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("50");
+  });
